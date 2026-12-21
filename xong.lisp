@@ -6,29 +6,44 @@
 
 (in-package #:xong)
 
+
+;; data structures
+
+(defstruct paddle 
+  (x *paddle-position-x*)
+  (y *paddle-position-y*)
+  (w *paddle-width*)
+  (h *paddle-height*)
+           
+  ) ; def
+
+
+;; variables
 ;; sketch
 (defvar *window* nil)
 (defvar *game* nil)
 
 ;; ball
-(defparameter *b-radius* nil)
-(defparameter *b-diameter* nil) ; to help us easily test ball position
-(defparameter *bvelx* nil)
-(defparameter *bvely* nil)
-(defparameter *bposx* nil)
-(defparameter *bposy* nil)
+(defparameter *ball-radius*     nil)
+(defparameter *ball-diameter*   nil) ; to help us easily test ball position
+(defparameter *ball-velocity-x* nil)
+(defparameter *ball-velocity-y* nil)
+(defparameter *ball-position-x* nil)
+(defparameter *ball-position-y* nil)
+(defparameter *ball-state*      nil) ; nil == waiting, t => inp
 
 ;; paddle
-(defparameter *pposx* nil)
-(defparameter *pposy* nil)
-(defparameter *pwidth* nil)
-(defparameter *pheight* nil)
+(defparameter *paddle* nil)
+(defparameter *paddle-position-x* nil)
+(defparameter *paddle-position-y* nil)
+(defparameter *paddle-width* nil)
+(defparameter *paddle-height* nil)
 
-;; brick
-(defparameter *brickposx* nil)
-(defparameter *brickposy* nil)
-(defparameter *bricksize* nil)
-(defparameter *brickalive* nil)
+;; bricks  
+(defparameter *brick-position-x* nil)
+(defparameter *brick-position-y* nil)
+(defparameter *brick-size* nil)
+(defparameter *brick-alive* nil)
 
 ;; game
 (defparameter *mode* nil) 
@@ -40,13 +55,17 @@
 
 ;; helpers
 (defun setvar ()
-       (setf *b-radius* 10
-             *b-diameter* (* *b-radius* 2)
-             *bvelx* (nth (random 2) '(-10 10))
-             *bvely* -10
-             *bposx* (random 400)
-             *bposy* (random 800)
-                
+       (setf *ball-radius* 10
+             *ball-diameter* (* *ball-radius* 2)
+             *ball-velocity-x* (nth (random 2) '(-10 10))
+             *ball-velocity-y* -10
+             *ball-position-x* (random 400)
+             *ball-position-y* (random 800)
+             *paddle-width* 100
+             *paddle-height* 20
+	     *paddle-position-x* 400
+             *paddle-position-y* 750
+             *paddle* (make-paddle)
              )
       
     
@@ -85,6 +104,84 @@
                   *game*)
            )) ; defun
 
+(defun check-box-collision (target)
+       (let* (
+              (box-left (paddle-x target))
+              (box-right (+ (paddle-x target) (paddle-w target) ))
+              (box-top  (paddle-y target))
+              (box-bottom (+ (paddle-y target) (paddle-h target) )  )
+              ;; • Box Left: box-x (your paddle-left-x or *brick-position-x*)
+              ;; • Box Right: (+ box-x box-width)
+              ;; • Box Top: box-y (your 750 or *brick-position-y*)
+              ;; • Box Bottom: (+ box-y box-height)
+              
+                (ball-left   (- *ball-position-x* *ball-radius*) )
+                (ball-right  (+ *ball-position-x* *ball-radius*) )
+                (ball-top    (- *ball-position-y* *ball-radius*) )
+                (ball-bottom (+ *ball-position-y* *ball-radius*) )
+              
+              
+             )
+
+
+         (when 
+
+             (and (>= ball-right box-left )
+                  (<= ball-left box-right)
+                  (>= ball-bottom box-top)
+                  (<= ball-top box-bottom)
+                  )
+
+             (let* (
+                    (overlap-top     (- ball-bottom box-top))
+                    (overlap-bottom  (- box-bottom ball-top))
+                    (overlap-left    (- ball-right box-left))
+                    (overlap-right   (- box-right ball-left))
+                    (smallest      (min overlap-top overlap-bottom overlap-left overlap-right))
+                                         
+                   )
+
+                   (cond (
+                           (= smallest overlap-top)
+                           (setf *ball-velocity-y* (- (abs *ball-velocity-y*)))
+                           (setf *ball-position-y* (- box-top *ball-radius*))
+                         )
+
+                         (
+                          (= smallest overlap-bottom)
+                          (setf *ball-velocity-y* (abs *ball-velocity-y*))
+                          (setf *ball-position-y* (+ box-bottom *ball-radius*))
+
+                         )
+
+                         (
+                          (= smallest overlap-left)
+                          (setf *ball-velocity-x* (- (abs *ball-velocity-x*)))
+                          (setf *ball-position-x* (- box-left *ball-radius*))
+                          
+                         )
+
+                         (
+                          (= smallest overlap-right)
+                          (setf *ball-velocity-x* (abs *ball-velocity-x*))
+                          (setf *ball-position-x* (- box-right *ball-radius*))
+                                
+                         )
+
+                         
+                         ) ; cond
+               
+                   ) ; let
+           
+             ) ; when
+         
+                               
+         
+             ) ; let
+  
+  
+       ) ;; defun
+
 
 
 
@@ -93,11 +190,10 @@
              (title "xong")
              (width 400)
              (height 800)
-             (bx (- (/ width 2) 50)) ; iniital value of box, center it
+             (paddle-left-x (- (/ width 2) (/ *paddle-width* 2)) ) ; inital value of box, center it
              (left nil)
              (right nil)
              (space nil)
-             (ballstate nil) ; state nil -> inside, state t -> out
            )
            ;; background
            (background +white+)
@@ -105,127 +201,93 @@
            (with-font (make-font :face (load-resource *font*) :color +black+ :size 24 :align :center) (text "xong" 200 40))
            ;; info
            ;; title
-  (with-font (make-font :face (load-resource *font*) :color +black+ :size 24 :align :center) (text (princ-to-string bx) 200 70))
+  (with-font (make-font :face (load-resource *font*) :color +black+ :size 24 :align :center) 
+    (text (princ-to-string paddle-left-x) 200 70)
+    (text (princ-to-string left) 200 100)
+    (text (princ-to-string right) 200 130)
+    (text (princ-to-string space) 200 160)
+    (text (princ-to-string *ball-state*) 200 190)
+    (text (princ-to-string *ball-position-y*) 200 220)
 
-  (with-font (make-font :face (load-resource *font*) :color +black+ :size 24 :align :center) (text (princ-to-string left) 200 100))
+    ;; (text (princ-to-string (check-box-collision 'left) ) 200 250)
+    ;; (text (princ-to-string (check-box-collision 'right) ) 200 280)
+    ;; (text (princ-to-string (check-box-collision 'top) ) 200 310)
+    ;; (text (princ-to-string (check-box-collision 'bottom) ) 200 340)
 
-  (with-font (make-font :face (load-resource *font*) :color +black+ :size 24 :align :center) (text (princ-to-string right) 200 130))
-
-  (with-font (make-font :face (load-resource *font*) :color +black+ :size 24 :align :center) (text (princ-to-string space) 200 160))
-
-  (with-font (make-font :face (load-resource *font*) :color +black+ :size 24 :align :center) (text (princ-to-string ballstate) 200 190))
-
-  (with-font (make-font :face (load-resource *font*) :color +black+ :size 24 :align :center) (text (princ-to-string *bposy*) 200 220))
-
-    
-           ;;            (text bx 200 60))
-           ;; bounching ball
-           (with-pen (make-pen :fill +gray+)
-                     
-                     (cond (
-                              (eql ballstate nil)
-                              (setf *bposx* (+ bx 50 ))
-                              (setf *bposy* (- 760 *b-diameter*) )
-                           
-                           )
-                           (
-                            (equal ballstate t)
-                            (setf *bposx* (+ *bposx* *bvelx*))
-                            (setf *bposy* (+ *bposy* *bvely*))
-
-                            ;; nested ball collision tests 
-                            (cond (
-                                     ;; test x right
-                                     (>= (+ *bposx* *b-radius*) width )
-                                     (setf *bvelx* (* *bvelx* -1))
-                                     (setf *bposx* (- width *b-radius*))
-                                  )
-                                  (
-                                     ;; test x left
-                                     (<= (- *bposx* *b-radius*) 0 )
-                                     (setf *bvelx* (* *bvelx* -1))
-                                     (setf *bposx* (+ 0 *b-radius*))
-
-                                  )
-                                  (
-                                     ;; text y top
-                                     (<= (- *bposy* *b-radius*) 0 )
-                                     (setf *bvely* (* *bvely* -1))
-                                     (setf *bposy* (+ 0 *b-radius*))
-
-                                                          
-                                  )
-                                  (
-                                     ;; test y bottom
-                                   (>= *bposy* (+ height *b-diameter*) )
-                                     (setf ballstate nil)
-                                     (setvar)
-                                                          
-                                  )
-                          
-                                  ) ; cond
+    )
 
 
+  ;; 1. Paddle movement runs every frame unconditionally
+    (cond (
+             (eql left t)
+             (setf paddle-left-x (max 0 (- paddle-left-x 5)))
+          )
+          (
+             (eql right t)
+             (setf paddle-left-x (min (- width *paddle-width*) (+ paddle-left-x 5)))
+          )
+          ) ;; cond
 
-                           )
-                           
-                           
-                           
-                           
-                           )
-
-             (circle *bposx* *bposy*  *b-radius*)
-             
-                      ) ;; with
+    ;; 2. Ball state & wall collisions
+    (cond
+          ;; ball waiting on paddle
+          (
+             (eql *ball-state* nil)
+             (setf *ball-position-x* (+ paddle-left-x (/ *paddle-width* 2)))
+             (setf *ball-position-y* (- 760 *ball-diameter*))
+          )
+          
+          ;; ball in play
+          (
+             (eql *ball-state* t)
+             (setf *ball-position-x* (+ *ball-position-x* *ball-velocity-x*))
+             (setf *ball-position-y* (+ *ball-position-y* *ball-velocity-y*))
+                         
+             ;; horizontal wall collisions
+             (cond (
+                      (>= (+ *ball-position-x* *ball-radius*) width)
+                      (setf *ball-velocity-x* (* *ball-velocity-x* -1))
+                      (setf *ball-position-x* (- width *ball-radius*))
+                   )
+                   (
+                      (<= (- *ball-position-x* *ball-radius*) 0)
+                      (setf *ball-velocity-x* (* *ball-velocity-x* -1))
+                      (setf *ball-position-x* *ball-radius*)
+                   )
+                   ) ; cond
+                              
+              ;; vertical wall collisions
+              (cond (
+                       (<= (- *ball-position-y* *ball-radius*) 0)
+                       (setf *ball-velocity-y* (* *ball-velocity-y* -1))
+                       (setf *ball-position-y* *ball-radius*)
+                    )
+                    (
+                        (>= *ball-position-y* (+ height *ball-radius*))
+                        (setf *ball-state* nil)
+                        (setvar)
+                     )
+                     ) ; cond
+              )
+          ) ; cond
   
-           ;; line and box
-           (with-pen (make-pen :stroke +black+ :fill +black+)
-                     (line 0 760 400 760)
-                     (cond (
-                              ;; increment if left arrow
-                              (eq left t)
-                              (setf bx (max 0 (- bx 5)))
-                                                         
-                           )
-                           (
-                              ;; increment if right arror
-                              (eq right t)
-                              (setf bx (min (- 399 100) (+ bx 5)))
-                                                        
-                           )
-                           (
-                             ;; test right wall
-                             (>= bx (- width 100) )
-                             (setf bx (- 399 100))
-                           )
-                           (
-                            (<= bx 0)
-                            (setf bx 0)
-                            
-                           )
-                           (
-                             (and 
-                                  (<= bx width)
-                                  (>= 0)
-                                  (rect bx 750 100 20)
-                                  )
-                                                        
-                            )
-                           
-
-                           
-                           ) ; cond
-
-                     (rect bx 750 100 20)
-
-             
-               ) ; with
-
 
   
-           ) ; def
+    ;; line                                       
+  (with-pen (make-pen :stroke +black+ :fill +black+)    (line 0 760 400 760)) 
+  ;; paddle
+  (with-pen (make-pen :stroke +black+ :fill +black+)    (rect paddle-left-x *paddle-position-y*  *paddle-width* *paddle-height*)) 
+  (setf (paddle-x *paddle*) paddle-left-x)
+  (check-box-collision *paddle*)
+  
+  ;; ball
+  (with-pen (make-pen :fill +gray+)                     (circle *ball-position-x* *ball-position-y*  *ball-radius*))
+
+  
+  ) ; defsketch
 
 
+;; input
 
 (defmethod kit.sdl2:mousemotion-event
            (
@@ -235,7 +297,7 @@
               declare (ignorable timestamp button-mask y xrel yrel) ; optional, just silences compiler errors
            )
            (
-              with-slots (bx) instance (setf bx x) ; we only set bx, if we needed both it would be (setf bx x by y)
+              with-slots (paddle-left-x width) instance (setf paddle-left-x (max 0 (min (- width *paddle-width*) x))) ; we only set paddle-left-x, if we needed both it would be (setf paddle-left-x x by y)
            )
            )
 
@@ -247,10 +309,10 @@
                   (held (eq state :keydown))
                   (code (sdl2:scancode-value keysym))
                 )
-                (with-slots (left right space ballstate) instance
+                (with-slots (left right space ) instance
                             (cond (
                                     (sdl2:scancode= code :scancode-left)  
-                                    (setf left held )
+                                    (setf left  held )
                                   )
                                   (
                                     (sdl2:scancode= code :scancode-right) 
@@ -260,9 +322,8 @@
                                   (
                                    (sdl2:scancode= code :scancode-space) 
                                    (setf space held)
-                                   (setf ballstate t)
+                                   (setf *ball-state* t)
                                    )
                                   )))) ; def
 
 
-;; (make-instance 'xong)
