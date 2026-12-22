@@ -6,6 +6,39 @@
 
 (in-package #:xong)
 
+;; game window helpers
+
+(defun sdl-thread-alive-p ()
+  (and sdl2::*main-thread-channel*
+       sdl2::*the-main-thread*
+       (bt:thread-alive-p sdl2::*the-main-thread*)
+       )) ; defun
+
+
+(defun window-open-p ()
+  (and *window*
+       (member *window* (kit.sdl2::all-windows))
+       )) ; defun
+
+(defun new ()
+  "Return the running game, or start one if no xong window is open."
+  (unless (sdl-thread-alive-p)
+    (setf sdl2::*main-thread-channel* nil
+          sdl2::*the-main-thread* nil
+          sdl2::*lisp-message-event* nil
+          kit.sdl2::*started* nil)
+    (clrhash kit.sdl2::*all-windows*)
+    (clrhash kit.sdl2::*idle-render-windows*)
+    (sdl2:init :everything)
+    ) ; unless
+  (if (window-open-p)
+      *game*
+      (progn (setf *game* (make-instance 'xong)
+                   *window* (sketch::sketch-%window *game*)
+                   ) ; setf
+             *game*)
+      )) ; defun
+
 
 ;; data structures
 
@@ -15,6 +48,14 @@
   (w *paddle-width*)
   (h *paddle-height*)
            
+  ) ; def
+
+(defstruct brick 
+  (x *brick-position-x*)
+  (y *brick-position-y*)
+  (w *brick-width*)
+  (h *brick-height*)
+  (alive *brick-alive*)           
   ) ; def
 
 
@@ -39,10 +80,12 @@
 (defparameter *paddle-width* nil)
 (defparameter *paddle-height* nil)
 
-;; bricks  
+;; bricks
+(defparameter *bricks* nil)
 (defparameter *brick-position-x* nil)
 (defparameter *brick-position-y* nil)
-(defparameter *brick-size* nil)
+(defparameter *brick-width* nil)
+(defparameter *brick-height* nil)
 (defparameter *brick-alive* nil)
 
 ;; game
@@ -54,6 +97,8 @@
 (defparameter *font* (relative-path "fonts/PressStart2P-Regular.ttf" 'xong))
 
 ;; helpers
+
+
 (defun setvar ()
        (setf *ball-radius* 10
              *ball-diameter* (* *ball-radius* 2)
@@ -65,7 +110,7 @@
              *paddle-height* 20
 	     *paddle-position-x* 400
              *paddle-position-y* 750
-             *paddle* (make-paddle)
+             *paddle* (make-paddle) ; note: for defstruct, not defvar
              )
       
     
@@ -73,36 +118,6 @@
 
 (setvar)
 
-(defun sdl-thread-alive-p ()
-       (and sdl2::*main-thread-channel*
-            sdl2::*the-main-thread*
-            (bt:thread-alive-p sdl2::*the-main-thread*)
-            )) ; defun
-
-
-(defun window-open-p ()
-       (and *window*
-            (member *window* (kit.sdl2::all-windows))
-            )) ; defun
-
-(defun new ()
-  "Return the running game, or start one if no xong window is open."
-       (unless (sdl-thread-alive-p)
-               (setf sdl2::*main-thread-channel* nil
-                     sdl2::*the-main-thread* nil
-                     sdl2::*lisp-message-event* nil
-                     kit.sdl2::*started* nil)
-               (clrhash kit.sdl2::*all-windows*)
-               (clrhash kit.sdl2::*idle-render-windows*)
-               (sdl2:init :everything)
-               ) ; unless
-       (if (window-open-p)
-           *game*
-           (progn (setf *game* (make-instance 'xong)
-                        *window* (sketch::sketch-%window *game*)
-                        ) ; setf
-                  *game*)
-           )) ; defun
 
 (defun check-box-collision (target)
        (let* (
@@ -110,15 +125,10 @@
               (box-right (+ (paddle-x target) (paddle-w target) ))
               (box-top  (paddle-y target))
               (box-bottom (+ (paddle-y target) (paddle-h target) )  )
-              ;; • Box Left: box-x (your paddle-left-x or *brick-position-x*)
-              ;; • Box Right: (+ box-x box-width)
-              ;; • Box Top: box-y (your 750 or *brick-position-y*)
-              ;; • Box Bottom: (+ box-y box-height)
-              
-                (ball-left   (- *ball-position-x* *ball-radius*) )
-                (ball-right  (+ *ball-position-x* *ball-radius*) )
-                (ball-top    (- *ball-position-y* *ball-radius*) )
-                (ball-bottom (+ *ball-position-y* *ball-radius*) )
+              (ball-left   (- *ball-position-x* *ball-radius*) )
+              (ball-right  (+ *ball-position-x* *ball-radius*) )
+              (ball-top    (- *ball-position-y* *ball-radius*) )
+              (ball-bottom (+ *ball-position-y* *ball-radius*) )
               
               
              )
@@ -209,11 +219,6 @@
     (text (princ-to-string *ball-state*) 200 190)
     (text (princ-to-string *ball-position-y*) 200 220)
 
-    ;; (text (princ-to-string (check-box-collision 'left) ) 200 250)
-    ;; (text (princ-to-string (check-box-collision 'right) ) 200 280)
-    ;; (text (princ-to-string (check-box-collision 'top) ) 200 310)
-    ;; (text (princ-to-string (check-box-collision 'bottom) ) 200 340)
-
     )
 
 
@@ -270,18 +275,33 @@
                      ) ; cond
               )
           ) ; cond
-  
+
 
   
+
+    ;; bricks
+    ;; create bricks
+  (setf *bricks*
+        (loop for row from 0 below 3
+              append (loop for col from 0 below 5
+                           collect (make-brick :x (+ 25 (* col 70))
+                                               :y (+ 50 (* row 30))
+                                               :w 60
+                                               :h 20))))
+  ;; draw bricks
+  (dolist (n *bricks*)
+    (with-pen (make-pen :stroke +black+ :fill +black+) (rect (brick-x n) (brick-y n)  (brick-w n) (brick-h n)))) 
+
     ;; line                                       
-  (with-pen (make-pen :stroke +black+ :fill +black+)    (line 0 760 400 760)) 
+  (with-pen (make-pen :stroke +black+ :fill +black+) (line 0 760 400 760))
+  
   ;; paddle
-  (with-pen (make-pen :stroke +black+ :fill +black+)    (rect paddle-left-x *paddle-position-y*  *paddle-width* *paddle-height*)) 
+  (with-pen (make-pen :stroke +black+ :fill +black+) (rect paddle-left-x *paddle-position-y*  *paddle-width* *paddle-height*)) 
   (setf (paddle-x *paddle*) paddle-left-x)
   (check-box-collision *paddle*)
   
   ;; ball
-  (with-pen (make-pen :fill +gray+)                     (circle *ball-position-x* *ball-position-y*  *ball-radius*))
+  (with-pen (make-pen :fill +gray+) (circle *ball-position-x* *ball-position-y*  *ball-radius*))
 
   
   ) ; defsketch
