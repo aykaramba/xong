@@ -111,6 +111,15 @@
 	     *paddle-position-x* 400
              *paddle-position-y* 750
              *paddle* (make-paddle) ; note: for defstruct, not defvar
+             *bricks*   (setf *bricks*
+                              (loop for row from 0 below 3
+                                    append (loop for col from 0 below 5
+                                                 collect (make-brick :x (+ 25 (* col 70))
+                                                                     :y (+ 50 (* row 30))
+                                                                     :w 60
+                                                                     :h 20
+                                                                     :alive t
+                                                                     ))))
              )
       
     
@@ -121,10 +130,19 @@
 
 (defun check-box-collision (target)
        (let* (
-              (box-left (paddle-x target))
-              (box-right (+ (paddle-x target) (paddle-w target) ))
-              (box-top  (paddle-y target))
-              (box-bottom (+ (paddle-y target) (paddle-h target) )  )
+              (box-left (etypecase target
+                                   (paddle (paddle-x target))
+                                   (brick  (brick-x target))))
+              (box-right (+ box-left (etypecase target
+                                       (paddle (paddle-w target))
+                                       (brick  (brick-w target)))))
+              (box-top (etypecase target
+                         (paddle (paddle-y target))
+                         (brick (brick-y target))))
+              (box-bottom (+ box-top (etypecase target
+                                       (paddle (paddle-h target))
+                                       (brick  (brick-h target))))) 
+              
               (ball-left   (- *ball-position-x* *ball-radius*) )
               (ball-right  (+ *ball-position-x* *ball-radius*) )
               (ball-top    (- *ball-position-y* *ball-radius*) )
@@ -279,19 +297,29 @@
 
   
 
-    ;; bricks
-    ;; create bricks
-  (setf *bricks*
-        (loop for row from 0 below 3
-              append (loop for col from 0 below 5
-                           collect (make-brick :x (+ 25 (* col 70))
-                                               :y (+ 50 (* row 30))
-                                               :w 60
-                                               :h 20))))
   ;; draw bricks
   (dolist (n *bricks*)
-    (with-pen (make-pen :stroke +black+ :fill +black+) (rect (brick-x n) (brick-y n)  (brick-w n) (brick-h n)))) 
+    (with-pen (make-pen :stroke +black+ :fill +black+)
+      ;; draw only live bricks
+      (cond 
+            (
+             (eql t (brick-alive n)) ; if alive
+             (rect (brick-x n) (brick-y n)  (brick-w n) (brick-h n)) ; render it
+             (cond
+                   (
+                    (check-box-collision n) ;; check collision
+                    (setf (brick-alive n) nil)
+                    
+                   )
+                              
+               ) ; cond
+             )
+          
+            ) ; cond
+      ) ; with
+    ) ; dolist
 
+  
     ;; line                                       
   (with-pen (make-pen :stroke +black+ :fill +black+) (line 0 760 400 760))
   
