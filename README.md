@@ -22,7 +22,7 @@ XONG is a minimalist Breakout-style arcade game written in Common Lisp using the
 2. Git clone this repo to your ~/common-lisp or ~/quicklisp/local-projects folder.
 3. Load and launch the game from your REPL:
 
-## LISP
+##LISP
 ```
 (ql:quickload :xong)
 (xong:start)
