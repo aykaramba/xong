@@ -1,13 +1,9 @@
-# XONG
-
 ```
-
   __  _____  _   _  ____ 
   \ \/ / _ \| \ | |/ ___|
    \  / | | |  \| | |  _ 
    /  \ |_| | |\  | |_| |
   /_/\_\___/|_| \_|\____|
-
 ```
 
 XONG is a minimalist Breakout-style arcade game written in Common Lisp using the Sketch graphics framework and SDL2. Bounce the ball off your paddle to break every brick on the board, then replay or quit from the level-clear menu.
