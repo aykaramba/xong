@@ -8,6 +8,18 @@
 ;;
 ```
 
+# Trivial 3D Engine
+
+```
+;;
+;;   _____     _       _       _   _____ ____    _____             _            
+;;  |_   _| __(_)_   _(_) __ _| | |___ /|  _ \  | ____|_ __   __ _(_)_ __   ___ 
+;;    | || '__| \ \ / / |/ _` | |   |_ \| | | | |  _| | '_ \ / _` | | '_ \ / _ \
+;;    | || |  | |\ V /| | (_| | |  ___) | |_| | | |___| | | | (_| | | | | |  __/
+;;    |_||_|  |_| \_/ |_|\__,_|_| |____/|____/  |_____|_| |_|\__, |_|_| |_|\___|
+;;                                                            |___/             
+```
+
 XONG is a minimalist Breakout-style arcade game written in Common Lisp using the Sketch graphics framework and SDL2. Bounce the ball off your paddle to break every brick on the board, then replay or quit from the level-clear menu.
 
 Quickstart
