@@ -105,6 +105,7 @@
 (defvar *brick-width* nil)
 (defvar *brick-height* nil)
 (defvar *brick-alive* nil)
+(defvar *hovered-button* nil) ; :play, :quit, or nil
 
 ;; dynamic data
 (defvar *mode* nil) ; keywords: cutscene, title, level-clear, playing
@@ -132,7 +133,8 @@
 
 
 (defun setvar ()
-       (setf *ball-radius* 6
+       (setf *mode* "playing"
+             *ball-radius* 6
              *ball-diameter* (* *ball-radius* 2)
              *ball-velocity-x* (nth (random 2) '(-10 10))
              *ball-velocity-y* -10
@@ -217,18 +219,24 @@
                              ;; (text (princ-to-string *key-left-pressed*) 200 100)
                              ;; (text (princ-to-string *key-right-pressed*) 200 130)
                              ;; (text (princ-to-string space) 200 160)
-                             (text (princ-to-string *ball-state*) 200 190)
+                             ;; (text (princ-to-string *ball-state*) 200 190)
                              ;; (text (princ-to-string *ball-position-y*) 200 220)
                              ;; (text (princ-to-string *number-of-bricks*) 200 250)
                              (text (princ-to-string *mode*) 200 280)
                     ) ; with-font
        ) ; defun
 
-
+(defun point-in-rect-p (px py rx ry rw rh)
+       (and (>= px rx) 
+            (<= px (+ rx rw))
+            (>= py ry) 
+            (<= py (+ ry rh))
+            ) ; and
+       ) ; defun
 
 (defun cutscene-1 ()
   ;; Centered 300x200 semi-transparent overlay box on your 400x800 window
-       (with-pen (make-pen :stroke +white+ :fill (rgba 0.0 0.0 0.0 0.75))
+       (with-pen (make-pen :stroke +white+ :fill (rgb 0.0 0.0 0.0 0.75))
                  (rect 50 300 300 200))
                  (with-font (make-font :face (load-resource *font*) :color +white+ :size 20 :align :center)
                             (text "LEVEL CLEAR!" 200 340)
@@ -372,7 +380,7 @@
                  (circle *ball-position-x* *ball-position-y*  *ball-radius*))
 
        ;; debug info
-       (debug-info)
+       ;; (debug-info)
        ) ; defun
 
 
@@ -385,19 +393,63 @@
            (game-mode)
            ) ; defsketch
 
-
-;; input
 (defmethod kit.sdl2:mousemotion-event
            (
-             (instance xong) timestamp button-mask x y xrel yrel
+              (instance xong) timestamp button-mask x y xrel yrel
            )
-           (declare (ignorable instance timestamp button-mask y xrel yrel))
-           (setf *paddle-x* (max 0 (min (- *window-width* *paddle-width*) x)))
+           (declare (ignorable instance timestamp button-mask xrel yrel))
+           (cond
+                 (
+                    (string= *mode* "playing")
+                    (setf *paddle-x* (max 0 (min (- *window-width* *paddle-width*) x)))
+                 )
+                 (
+                    (string= *mode* "level-clear")
+                    (setf *hovered-button*
+                          (cond
+                                (
+                                   (point-in-rect-p x y 120 390 160 35) :play
+                                )
+                                (
+                                   (point-in-rect-p x y 120 440 160 35) :quit
+                                )
+                                (
+                                   t nil
+                                )
+                                ) ; cond
+                          ) ; setf
+                 )
+                 ) ; cond
            ) ; defmethod
 
+(defmethod kit.sdl2:mousebutton-event
+           (
+              (instance xong) state timestamp button x y
+           )
+           (
+              declare (ignorable instance timestamp)
+           )
+           (when 
+                 (and (string= *mode* "level-clear")
+                      (eq state :mousebuttondown)
+                      (= button 1)
+                      ) ; and
+                 (cond
+                       (
+                          (point-in-rect-p x y 120 390 160 35)
+                          (setvar)
+                          (setf *hovered-button* nil)
+                       )
+                       (
+                          (point-in-rect-p x y 120 440 160 35)
+                          (kit.sdl2:close-window *window*)
+                       )
+                       ) ; cond
+                 ) ; when
+           ) ; defun
 
 (defmethod kit.sdl2:keyboard-event
-           (
+           ( 
              (instance xong) state timestamp repeat-p keysym
            )
            (declare (ignorable instance timestamp repeat-p))
@@ -407,17 +459,36 @@
                 )
                 (cond
                       (
-                        (sdl2:scancode= code :scancode-left)
-                        (setf *key-left-pressed* held)
+                         (string= *mode* "playing")
+                         (cond
+                               (
+                                  (sdl2:scancode= code :scancode-left)
+                                  (setf *key-left-pressed* held)
+                               )
+                               (
+                                  (sdl2:scancode= code :scancode-right)
+                                  (setf *key-right-pressed* held)
+                               )
+                               (
+                                  (sdl2:scancode= code :scancode-space)
+                                  (setf *key-space-pressed* held
+                                        *ball-state* t)
+                               )
+                               ) ; cond
                       )
                       (
-                        (sdl2:scancode= code :scancode-right)
-                        (setf *key-right-pressed* held)
-                      )
-                      (
-                         (sdl2:scancode= code :scancode-space)
-                         (setf *key-space-pressed* held)
-                         (setf *ball-state* t)
+                         (and held (string= *mode* "level-clear"))
+                         (cond
+                               (
+                                  (sdl2:scancode= code :scancode-p)
+                                  (setvar)
+                                  (setf *hovered-button* nil)
+                               )
+                               (
+                                  (sdl2:scancode= code :scancode-q)
+                                  (kit.sdl2:close-window *window*)
+                               )
+                               ) ; cond
                       )
                       ) ; cond
                 ) ; let
