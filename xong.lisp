@@ -1,6 +1,6 @@
 (defpackage #:xong
             (:use #:cl #:sketch)
-            (:export #:xong)
+            (:export #:start #:xong)
             ) ; defpackage
 
 (in-package #:xong)
@@ -22,7 +22,7 @@
             )) ; defun
 
 ;; Safely return the running xong instance, or reset SDL2 and open a fresh window if needed.
-(defun new ()
+(defun start ()
   "Return the running game, or start one if no xong window is open."
            ;; set vars before we do anything
            (setvar)
